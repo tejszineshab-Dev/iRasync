@@ -56,7 +56,7 @@ The first launch writes a default `config.json` in that same folder. The default
 ## Configure the MOZA knobs
 
 1. Connect the wheel and open **Knob configuration**.
-2. For each of the 12 TC positions and 12 ABS positions, choose a target value from 1 to 12.
+2. For each of the 12 TC positions and 12 ABS positions, choose a target value from 0 to 12.
 3. Click **Learn** beside a position. Turn or press the corresponding physical wheel control once. Only the device matching the configured wheel-name text is captured.
 4. Repeat for the other positions. Physical button numbers must be unique within each knob; the same number may be used once in TC and once in ABS.
 5. Check **Both 12-position maps are complete**, then click **Save Configuration** when both maps and target values are correct. Successful Learn actions are saved immediately, but the initial placeholder maps do not enable synchronization until you confirm both maps and save.
@@ -89,14 +89,14 @@ For a selected TC or ABS target, iRasync reads the current value, presses the co
 - `tc_targets` / `abs_targets`, mapping each position to an in-game target value.
 - `mappings_configured`, which keeps placeholder defaults from triggering synchronization.
 
-The default targets are position 1 → value 1 through position 12 → value 12. Pulse times and button numbers must be positive integers, target values must be 1–12, and physical assignments must be unique within each knob.
+The default targets are position 1 → value 1 through position 12 → value 12. A target value of 0 is allowed for cars/settings that support it. Pulse times, button numbers, and physical assignments must be positive integers; target values must be 0–12.
 
 ## Troubleshooting
 
 - **MOZA wheel shows Disconnected:** connect the wheel, check its Windows driver, then set **Wheel name contains** to part of its joystick name. Other controllers are ignored.
 - **iRacing shows Disconnected:** start iRacing and confirm the iRacing SDK is available. The GUI and vJoy output tests can still be used without a session.
 - **Telemetry is unavailable:** confirm iRacing is connected and that the car is on track before synchronizing.
-- **vJoy shows Disconnected:** install and enable the vJoy driver/device, verify the configured device ID, and make sure its button count includes the configured output buttons.
+- **vJoy shows Disconnected or test pulses do not light a button:** install and enable the vJoy driver/device, verify the configured device ID and button count, and restart iRasync. iRasync checks that pyvjoy's interface DLL matches the installed driver and uses the matching DLL from the standard vJoy installation folder when available. If no matching interface DLL is available, repair or reinstall vJoy so its driver and interface DLL versions match.
 - **The setting does not move:** verify the four controls are bound in iRacing, check the vJoy test buttons first, and confirm the physical maps are saved. Synchronization stops rather than repeating pulses when telemetry does not change.
 - **A button is rejected while learning:** the same physical button is already assigned to another position in that knob. Choose a different button or update the existing assignment.
 - **Python reports a missing package:** run `py -m pip install pygame pyirsdk pyvjoy` with the Python installation used to launch iRasync.

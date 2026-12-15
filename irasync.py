@@ -20,6 +20,38 @@ except ImportError:
     pyvjoy = None
 
 
+def _configure_vjoy_interface():
+    if pyvjoy is None:
+        return
+
+    sdk = pyvjoy._sdk
+    architecture = os.path.basename(sdk.arch_folder)
+    roots = (
+        os.environ.get("ProgramFiles"),
+        os.environ.get("ProgramFiles(x86)"),
+    )
+    installed_interface_found = False
+    for root in roots:
+        if not root:
+            continue
+        interface_path = os.path.join(root, "vJoy", architecture, "vJoyInterface.dll")
+        if not os.path.isfile(interface_path):
+            continue
+        installed_interface_found = True
+        interface = ctypes.CDLL(interface_path)
+        if interface.DriverMatch():
+            sdk._vj = interface
+            return
+
+    if not installed_interface_found:
+        return
+
+    raise RuntimeError(
+        "The installed vJoy interface DLL does not match the driver. "
+        "Repair or reinstall vJoy so its driver and interface versions match."
+    )
+
+
 APP_TITLE = "iRasync — MOZA iRacing Synchronizer"
 CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
 POSITIONS = tuple(str(value) for value in range(1, 13))
@@ -119,10 +151,12 @@ def validate_config(config):
                 return key.replace("_", " ").capitalize() + " must contain positions 1 through 12."
             for position in POSITIONS:
                 value = values[position]
-                if type(value) is not int or value < 1:
+                if type(value) is not int:
+                    return key.replace("_", " ").capitalize() + " values must be integers."
+                if key == knob["buttons_key"] and value < 1:
                     return key.replace("_", " ").capitalize() + " values must be positive integers."
-                if key == knob["targets_key"] and value > 12:
-                    return key.replace("_", " ").capitalize() + " values must be between 1 and 12."
+                if key == knob["targets_key"] and not 0 <= value <= 12:
+                    return key.replace("_", " ").capitalize() + " values must be between 0 and 12."
         if len(set(config[knob["buttons_key"]][position] for position in POSITIONS)) != 12:
             return "Physical button assignments must be unique within each knob."
     if type(config["mappings_configured"]) is not bool:
@@ -507,6 +541,14 @@ class IrasyncApp:
         return callback_id
 
     def _initialize_devices(self):
+        vjoy_interface_ready = pyvjoy is not None
+        if vjoy_interface_ready:
+            try:
+                _configure_vjoy_interface()
+            except Exception as error:
+                vjoy_interface_ready = False
+                self.notice = "Could not connect to vJoy: " + str(error)
+
         if pygame is None:
             self.notice = "pygame is not installed; MOZA wheel input is unavailable."
         else:
@@ -533,7 +575,7 @@ class IrasyncApp:
                 self.sdk = None
         if pyvjoy is None:
             self.notice = self.notice or "pyvjoy is not installed; vJoy output is unavailable."
-        else:
+        elif vjoy_interface_ready:
             try:
                 self.vjoy = pyvjoy.VJoyDevice(self.config["vjoy_device_id"])
                 self.vjoy_device_id = self.config["vjoy_device_id"]
@@ -938,7 +980,8 @@ class IrasyncApp:
         self.pressed_outputs.add(button)
         device = self.vjoy
         try:
-            device.set_button(button, 1)
+            if not device.set_button(button, 1):
+                raise RuntimeError("vJoy rejected button {} press.".format(button))
         except Exception as error:
             self._cancel_all_syncs("vJoy output error.")
             self.vjoy = None
@@ -964,8 +1007,8 @@ class IrasyncApp:
         if self.vjoy is None:
             return "vJoy is unavailable; button {} is awaiting release.".format(button)
         try:
-            if self.vjoy is not None:
-                self.vjoy.set_button(button, 0)
+            if not self.vjoy.set_button(button, 0):
+                raise RuntimeError("vJoy rejected button {} release.".format(button))
             self.pressed_outputs.discard(button)
             return None
         except Exception as error:
